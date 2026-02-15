@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>My Thoughts</title>
+
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://cdn.contentful.com">
+    <link rel="preconnect" href="https://images.ctfassets.net">
+
+    <script src="https://cdn.jsdelivr.net/npm/contentful@latest/dist/contentful.browser.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+
+    <style>
+        /* --- BASE STYLES --- */
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            max-width: 680px; 
+            margin: 0 auto; 
+            padding: 40px 20px; 
+            color: #111; 
+            background-color: #fff;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        h1 { 
+            font-size: 26px; font-weight: 700; letter-spacing: -0.5px; 
+            margin-bottom: 30px; cursor: pointer;
+        }
+
+        /* --- SEARCH BAR --- */
+        #search-container { position: sticky; top: 0; background: #fff; padding: 10px 0; z-index: 10; }
+        #search-bar { 
+            width: 100%; padding: 12px; 
+            border: 1px solid #ddd; border-radius: 8px; 
+            font-size: 16px; background: #fafafa;
+            outline: none; box-sizing: border-box; appearance: none;
+        }
+        #search-bar:focus { border-color: #333; background: #fff; }
+
+        /* --- LIST ITEMS --- */
+        .post-item { 
+            padding: 18px 0; border-bottom: 1px solid #eee; 
+            display: flex; justify-content: space-between; align-items: baseline; 
+            cursor: pointer; transition: background 0.1s;
+        }
+        .post-item:active { background-color: #f5f5f5; }
+        .post-title { font-weight: 500; font-size: 17px; color: #000; line-height: 1.4; }
+        .post-date { color: #888; font-size: 14px; min-width: 85px; text-align: right; margin-left: 15px; }
+
+        /* --- POST VIEW --- */
+        #post-view { display: none; padding-bottom: 50px; }
+        #back-btn { 
+            display: inline-block; margin-bottom: 25px; 
+            color: #666; font-size: 15px; padding: 10px 0; cursor: pointer;
+        }
+        #single-title { margin-top: 0; line-height: 1.3; }
+        #single-date { color: #888; margin-bottom: 30px; font-size: 15px; }
+        
+        .blog-content { line-height: 1.7; font-size: 17px; color: #333; }
+        .blog-content p { margin-bottom: 1.5em; }
+        .blog-content img { 
+            max-width: 100%; height: auto; border-radius: 6px; 
+            margin: 20px 0; background: #f0f0f0; 
+        }
+        .blog-content h2 { margin-top: 40px; font-size: 22px; }
+        .blog-content a { color: #000; text-decoration: underline; }
+
+        /* --- SKELETON LOADING (The "Shimmer" Effect) --- */
+        @keyframes shimmer {
+            0% { background-position: -468px 0; }
+            100% { background-position: 468px 0; }
+        }
+        .skeleton {
+            background: #f6f7f8;
+            background-image: linear-gradient(to right, #f6f7f8 0%, #edeef1 20%, #f6f7f8 40%, #f6f7f8 100%);
+            background-repeat: no-repeat;
+            background-size: 800px 104px; 
+            display: inline-block; position: relative; 
+            animation-duration: 1s; animation-fill-mode: forwards; 
+            animation-iteration-count: infinite; animation-name: shimmer; 
+            animation-timing-function: linear; border-radius: 4px;
+        }
+        .sk-text { height: 20px; width: 70%; margin-bottom: 5px; }
+        .sk-date { height: 14px; width: 60px; }
+
+        /* --- MOBILE TWEAKS --- */
+        @media (max-width: 600px) {
+            body { padding: 20px 15px; }
+            h1 { font-size: 22px; margin-bottom: 20px; }
+            .post-item { padding: 16px 0; }
+            .post-title { font-size: 16px; }
+            .post-date { font-size: 13px; }
+            .blog-content { font-size: 16px; line-height: 1.6; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1 onclick="showList()">My Blog</h1>
+
+    <div id="list-view">
+        <div id="search-container">
+            <input type="text" id="search-bar" placeholder="Search..." onkeyup="filterPosts()">
+        </div>
+        
+        <div id="blog-list">
+            <div class="post-item">
+                <div class="skeleton sk-text"></div>
+                <div class="skeleton sk-date"></div>
+            </div>
+            <div class="post-item">
+                <div class="skeleton sk-text" style="width:50%"></div>
+                <div class="skeleton sk-date"></div>
+            </div>
+            <div class="post-item">
+                <div class="skeleton sk-text" style="width:60%"></div>
+                <div class="skeleton sk-date"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="post-view">
+        <div id="back-btn" onclick="showList()">← Back</div>
+        <h1 id="single-title"></h1>
+        <div id="single-date"></div>
+        <div id="single-body" class="blog-content"></div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            initApp();
+        });
+
+        // --- CONFIGURATION ---
+        const SPACE_ID = '096w7g4nggao';
+        const ACCESS_TOKEN = 'fBQEPnE7fI1_04rcM9Js__JdMsESSFy1Cl2uFezdJ8g';
+        const CONTENT_TYPE_ID = 'blogPost'; 
+        
+        // CACHE SETTINGS (1 Hour)
+        const CACHE_KEY = 'my_blog_cache';
+        const CACHE_DURATION = 1000 * 60 * 60; 
+
+        function initApp() {
+            // 1. Check Cache
+            const cachedData = localStorage.getItem(CACHE_KEY);
+            if (cachedData) {
+                const { timestamp, posts } = JSON.parse(cachedData);
+                // If cache is fresh (less than 1 hour old), use it
+                if (Date.now() - timestamp < CACHE_DURATION) {
+                    console.log("Loaded from Cache (Instant)");
+                    renderList(posts);
+                    return; 
+                }
+            }
+
+            // 2. If no cache, Fetch from API
+            console.log("Fetching from API...");
+            // Wait for library to load if defer didn't finish yet
+            if (typeof contentful === 'undefined') {
+                setTimeout(initApp, 100); 
+                return;
+            }
+
+            const client = contentful.createClient({ space: SPACE_ID, accessToken: ACCESS_TOKEN });
+
+            client.getEntries({ content_type: CONTENT_TYPE_ID, order: '-fields.date' })
+                .then((response) => {
+                    // Save to Cache
+                    const dataToSave = { timestamp: Date.now(), posts: response.items };
+                    localStorage.setItem(CACHE_KEY, JSON.stringify(dataToSave));
+                    renderList(response.items);
+                })
+                .catch(err => {
+                    document.getElementById('blog-list').innerHTML = `<p style="color:red; text-align:center">Error: ${err.message}</p>`;
+                });
+        }
+
+        function renderList(posts) {
+            const list = document.getElementById('blog-list');
+            list.innerHTML = ''; // Remove skeletons
+            
+            posts.forEach(post => {
+                const title = post.fields.title || "Untitled";
+                const dateRaw = post.fields.date || new Date().toISOString();
+                const date = new Date(dateRaw).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                
+                const div = document.createElement('div');
+                div.className = 'post-item';
+                div.innerHTML = `<span class="post-title">${title}</span> <span class="post-date">${date}</span>`;
+                div.onclick = () => openPost(post);
+                div.dataset.search = title.toLowerCase();
+                list.appendChild(div);
+            });
+        }
+
+        function openPost(post) {
+            window.scrollTo(0, 0);
+            document.getElementById('list-view').style.display = 'none';
+            document.getElementById('post-view').style.display = 'block';
+            
+            document.getElementById('single-title').innerText = post.fields.title;
+            document.getElementById('single-date').innerText = new Date(post.fields.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+            
+            if (post.fields.body) {
+                let htmlContent = marked.parse(post.fields.body);
+                // Optimization: Lazy Load + WebP + Quality 80
+                htmlContent = htmlContent.replace(/<img /g, '<img loading="lazy" ');
+                htmlContent = htmlContent.replace(
+                    /images\.ctfassets\.net\/([^\s"']+)/g, 
+                    'images.ctfassets.net/$1?w=800&fm=webp&q=80'
+                );
+                document.getElementById('single-body').innerHTML = htmlContent;
+            }
+        }
+
+        function filterPosts() {
+            const term = document.getElementById('search-bar').value.toLowerCase();
+            document.querySelectorAll('.post-item').forEach(item => {
+                const isVisible = item.dataset.search.includes(term);
+                item.style.display = isVisible ? 'flex' : 'none';
+            });
+        }
+
+        function showList() {
+            document.getElementById('post-view').style.display = 'none';
+            document.getElementById('list-view').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
